@@ -193,7 +193,7 @@ async def cleanup_call(label, callback):
 
 
 @asynccontextmanager
-async def launch_browser(config):
+async def launch_browser(config, *, extension_dir=None, viewport=None):
     """Own exactly one persistent context; every other CDP client only attaches."""
     from playwright.async_api import async_playwright
 
@@ -205,9 +205,17 @@ async def launch_browser(config):
         port = reserve_port(config.cdp_port)
         endpoint = f"http://127.0.0.1:{port}"
         driver = await async_playwright().start()
-        options = dict(headless=config.headless, viewport={"width": 1280, "height": 900},
+        options = dict(headless=False if extension_dir else config.headless,
+                       viewport=viewport or {"width": 1280, "height": 900},
                        args=[f"--remote-debugging-port={port}", "--remote-debugging-address=127.0.0.1",
                              "--remote-allow-origins=*"], timeout=30000)
+        if extension_dir:
+            if config.channel or config.executable_path:
+                raise ValueError("QWFV requires bundled Chromium; no channel/executable override")
+            extension = Path(extension_dir).resolve()
+            if not (extension / "manifest.json").is_file():
+                raise ValueError("Extension folder must contain manifest.json")
+            options["args"].extend([f"--disable-extensions-except={extension}", f"--load-extension={extension}"])
         for key in ("channel", "executable_path", "user_agent"):
             if getattr(config, key, None):
                 options[key] = getattr(config, key)
@@ -720,7 +728,8 @@ def build_agent(config, bridge, url, capture=None):
     model = config.model if config.model.startswith("deepseek:") else "deepseek:" + config.model
     LOG.info("Starting DeepSeek agent model=%s max_steps=%d timeout=%s", model, config.max_steps, config.timeout)
     # The provider string handles DeepSeek thinking/tool_choice semantics.
-    return Agent(task=TASK_PROMPT.format(url=url), llm=model, browser=bridge,
+    instructions = TASK_PROMPT.format(url=url) + getattr(config, "checkout_instructions", "")
+    return Agent(task=instructions, llm=model, browser=bridge,
                  tools=tools, judge=False, web_search=False, output_model_schema=AgentOutcome)
 
 
@@ -970,6 +979,70 @@ async def finalize_url(result, config, endpoint, index, observer):
             LOG.error("Screenshot failed: %s", redact(exc))
 
 
+async def prepare_checkout_in_context(config, raw, index, context, bridge, endpoint, *, result=None):
+    """Prepare and verify checkout, leaving ownership of the live context to caller."""
+    global CURRENT_URL, CDP_URL
+    result = new_result(raw) if result is None else result
+    try:
+        result["url"] = validate_url(raw)
+    except ValueError as exc:
+        result.update(status="invalid_url", error=redact(exc))
+        return result, None
+    previous = CURRENT_URL, CDP_URL
+    CURRENT_URL, CDP_URL = result["url"], endpoint
+    observer = None
+    try:
+        observer = ShopObserver(context, CURRENT_URL, bridge)
+        observer.capture = CheckoutCapture(endpoint, CURRENT_URL, config.screenshot_dir, index, bridge)
+        try:
+            page = await context.new_page()
+            observer.initial_page = page
+            await page.goto(CURRENT_URL, wait_until="domcontentloaded", timeout=30000)
+            result["baseline_cart"] = await read_cart(endpoint, CURRENT_URL)
+            observed = await observer.inspect()
+            result.update(observed)
+            if not observed["blocker"]:
+                agent = build_agent(config, bridge, CURRENT_URL, observer.capture)
+                history = await run_observed(agent, config, observer)
+                if history is not None:
+                    result.update(agent_status=history.status, agent_success=history.success,
+                                  error=redact(history.error) if history.error else None,
+                                  final_result=redact(history.final_result()) if history.final_result() else None)
+                    outcome = getattr(history, "structured_output", None)
+                    if outcome is not None:
+                        result.update(agent_platform=outcome.platform.strip().lower(),
+                                      agent_platform_evidence=[redact(item) for item in outcome.platform_evidence],
+                                      agent_checkout_reached=getattr(outcome, "checkout_reached", False),
+                                      agent_screenshot_id=getattr(outcome, "screenshot_id", None),
+                                      agent_visual_issues=[redact(item) for item in getattr(outcome, "visual_issues", [])],
+                                      agent_blocker=getattr(outcome, "blocker", None),
+                                      agent_blocker_evidence=[redact(item) for item in getattr(outcome, "blocker_evidence", [])])
+                    LOG.info("Agent ended status=%s success=%s", history.status, history.success)
+        except TimeoutError as exc:
+            result.update(agent_status="timeout", error=redact(exc))
+        except Exception as exc:
+            result["error"] = redact(exc)
+            LOG.error("URL run failed: %s", redact(exc))
+        finally:
+            await finalize_url(result, config, endpoint, index, observer)
+        selected = None
+        if result["status"] == "success":
+            try:
+                candidate = await agent_target_page(context, bridge)
+                if (candidate is not None and not candidate.is_closed()
+                        and await checkout_page_binding(context, candidate) == observer.capture.binding):
+                    selected = candidate
+                else:
+                    result["handoff_error"] = "Selected checkout target/document changed after finalization"
+            except Exception as exc:
+                result["handoff_error"] = redact(exc)
+        return result, selected
+    finally:
+        if observer is not None and hasattr(observer, "on_response"):
+            context.remove_listener("response", observer.on_response)
+        CURRENT_URL, CDP_URL = previous
+
+
 async def run_url(config, raw, index):
     global CURRENT_URL, CDP_URL
     result = new_result(raw)
@@ -978,44 +1051,10 @@ async def run_url(config, raw, index):
     except ValueError as exc:
         result.update(status="invalid_url", error=redact(exc))
         return result
-    CURRENT_URL, CDP_URL = result["url"], ""
-    LOG.info("URL %d: %s", index, safe_url(CURRENT_URL))
+    LOG.info("URL %d: %s", index, safe_url(result["url"]))
     try:
         async with launch_browser(config) as (context, bridge, endpoint):
-            CDP_URL = endpoint
-            observer = ShopObserver(context, CURRENT_URL, bridge)
-            observer.capture = CheckoutCapture(endpoint, CURRENT_URL, config.screenshot_dir, index, bridge)
-            try:
-                page = await context.new_page()
-                observer.initial_page = page
-                await page.goto(CURRENT_URL, wait_until="domcontentloaded", timeout=30000)
-                result["baseline_cart"] = await read_cart(endpoint, CURRENT_URL)
-                observed = await observer.inspect()
-                result.update(observed)
-                if not observed["blocker"]:
-                    agent = build_agent(config, bridge, CURRENT_URL, observer.capture)
-                    history = await run_observed(agent, config, observer)
-                    if history is not None:
-                        result.update(agent_status=history.status, agent_success=history.success,
-                                      error=redact(history.error) if history.error else None,
-                                      final_result=redact(history.final_result()) if history.final_result() else None)
-                        outcome = getattr(history, "structured_output", None)
-                        if outcome is not None:
-                            result.update(agent_platform=outcome.platform.strip().lower(),
-                                          agent_platform_evidence=[redact(item) for item in outcome.platform_evidence],
-                                          agent_checkout_reached=getattr(outcome, "checkout_reached", False),
-                                          agent_screenshot_id=getattr(outcome, "screenshot_id", None),
-                                          agent_visual_issues=[redact(item) for item in getattr(outcome, "visual_issues", [])],
-                                          agent_blocker=getattr(outcome, "blocker", None),
-                                          agent_blocker_evidence=[redact(item) for item in getattr(outcome, "blocker_evidence", [])])
-                        LOG.info("Agent ended status=%s success=%s", history.status, history.success)
-            except TimeoutError as exc:
-                result.update(agent_status="timeout", error=redact(exc))
-            except Exception as exc:
-                result["error"] = redact(exc)
-                LOG.error("URL run failed: %s", redact(exc))
-            finally:
-                await finalize_url(result, config, endpoint, index, observer)
+            result, _ = await prepare_checkout_in_context(config, raw, index, context, bridge, endpoint, result=result)
     except Exception as exc:
         result.update(status="error", error=redact(exc))
         LOG.error("Browser lifecycle failed: %s", redact(exc))

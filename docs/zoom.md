@@ -1,4 +1,4 @@
-[К README](../README.md) · [Компании и Impressum →](companies.md)
+[← Рекордер](recorder.md) · [README](../README.md) · [Компании →](companies.md)
 
 # Зум и API
 

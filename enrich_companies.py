@@ -17,15 +17,16 @@ from impressum import (DeepSeekError, EnrichmentConfigError, FetchError, extract
 logger = logging.getLogger(__name__)
 
 
-def enrich_one(row, session, extractor=None):
+def enrich_one(row, session, extractor=None, *, fetcher=None):
     """Return only changes from this attempt; early failures preserve old fields."""
     changes = {}
+    fetch = fetcher or fetch_html
     try:
         home_url = normalize_website_url(row["web"])
         if home_url is None:
             logger.info("no website id=%s", row["id"])
             return {"status": CompanyStatus.NO_WEBSITE}
-        html, resolved_home = fetch_html(session, home_url)
+        html, resolved_home = fetch(session, home_url)
         url = find_impressum_url(html, resolved_home)
         if not url:
             logger.info("no Impressum id=%s home=%s", row["id"], resolved_home)
@@ -33,7 +34,7 @@ def enrich_one(row, session, extractor=None):
         changes["impressum_url"] = url
         logger.debug("Impressum id=%s url=%s", row["id"], url)
         if url != resolved_home:
-            html, url = fetch_html(session, url)
+            html, url = fetch(session, url)
             changes["impressum_url"] = url
         text = extract_visible_text(html)
         optimized, metrics = optimize_text(text)

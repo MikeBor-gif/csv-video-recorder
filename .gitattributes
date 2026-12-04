@@ -1,3 +1,7 @@
+# Git clones and delivery archives use the same bytes on every OS.
+* text=auto eol=lf
+*.webm -text
+*.png -text
 # Files used inside Linux containers keep LF line endings on every OS.
 *.py    text eol=lf
 *.wsgi  text eol=lf

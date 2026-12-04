@@ -1,8 +1,12 @@
 --prefer-binary
 # Task 2 test dependencies: python -m pip install -r requirements-dev.txt
-playwright>=1.51
+playwright>=1.51,<1.61; python_version < "3.11"
+playwright==1.63.0; python_version >= "3.11"
 # Task 4 is standalone and requires Python 3.11+. Legacy tools keep Python 3.9.
 browser-use==1.0.6; python_version >= "3.11"
+# Pydantic AI's DeepSeek transport inherits proxy environment settings.
+# Without the SOCKS extra Browser-Use reports a misleading missing-DeepSeek-extra error.
+httpx2[socks]>=2.7; python_version >= "3.11"
 python-dotenv==1.2.4; python_version >= "3.11"
 flask>=2.2
 requests>=2.28

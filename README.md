@@ -1,140 +1,89 @@
-# Browser Video Recorder
+# Internship Task 5 — видео ввода адреса с QWFV
 
-Запись браузерного сценария с зумом, хранение видео и извлечение реквизитов компаний из Impressum.
+> Компании из PostgreSQL → Magento checkout → немецкий адрес с настоящими подсказками QWFV → WebM и рабочий URL.
 
-Task 4: `python magento_cart_agent.py --urls urls.txt` — Browser-Use + DeepSeek исследуют магазин, проверяют Magento-корзину и сохраняют screenshot формы доставки. Нужен Python 3.11+; [установка и проверки](docs/cart-agent.md).
+Сценарий открывает магазин в видимом Chromium, проверяет корзину, находит форму доставки и записывает адресную фазу. Заказ не отправляется. Недостающие поля адреса дополняются из Impressum; готовые видео пропускаются.
 
-Для проверки Task 3 начните с [запуска с нового компьютера](docs/companies.md#запуск-с-нового-компьютера). Эту часть можно запустить и проверить целиком через Docker, без локальных Python и Chromium.
+## Посмотреть результат
 
-Рекордер на Python и Playwright открывает DuckDuckGo, вводит `Magento developer in <City>` и переходит к первому результату. Для каждой компании создаётся WebM 1280×720 с курсором, подсветкой кликов и текстовой плашкой.
+Две переносимые демонстрации основного сценария от **4 декабря 2026**, без монтажа и имитации подсказок:
 
-F5 или `window.__zoomAt(x, y)` переключают приближение и отдаление. События сохраняются рядом с видео; ffmpeg применяет зум после загрузки. Flask работает под Apache + mod_wsgi, PostgreSQL 16 хранит метаданные и состояния обработки.
+| Сценарий | Видео | Что проверить |
+|---|---|---|
+| Rupp: город выбирается мышью | [manual-city.webm](docs/demo/task5/manual-city.webm), 8.08 с | DE → 55234 → Framersheim из подсказки → улица → 101 |
+| Schmuck: город заполняется автоматически | [autofilled-city.webm](docs/demo/task5/autofilled-city.webm), 5.96 с | DE → 08344 → Grünhain-Beierfeld без печати города → улица → 99 |
 
-## Запуск
+[Результаты JSON с SHA256](docs/demo/task5/results.example.json) · [Кадр Rupp](docs/demo/task5/manual-city-preview.png) · [Кадр Schmuck](docs/demo/task5/autofilled-city-preview.png)
 
-Нужны Docker с Compose v2 и доступ в интернет для сборки и внешних запросов. Python 3.9+ нужен для рекордера и локальных Python-команд; Chromium устанавливается для записи видео. Локальный ffmpeg нужен только для обработки вне Docker.
+Скачайте WebM и откройте в Chrome/Edge или VLC. Эти файлы не требуют сервера автора. `video_url` в примере JSON относится к его локальному серверу.
 
-### Веб-сервис
+## Установить из Git на чистой Windows
 
-```bash
-docker compose up --build -d --wait
-```
-
-Адрес: http://localhost:8000. Настройки находятся в [.env.example](.env.example): при необходимости скопируйте его в `.env` и измените значения. Данные сохраняются в томах `db_data` и `uploads` после остановки контейнеров.
-
-### Рекордер
-
-```bash
-python -m venv .venv
-```
-
-Активируйте окружение:
+Нужны Git, Python **3.12**, запущенный Docker Desktop с Linux containers и видимый рабочий стол. Для проверки кадров нужны ffmpeg и ffprobe в PATH. [Пошаговая установка, ручной вариант и диагностика](docs/clean-install.md).
 
 ```powershell
-# Windows PowerShell
-.venv\Scripts\Activate.ps1
+git clone --branch delivery/task5-20261205 https://github.com/MikeBor-gif/csv-video-recorder.git
+cd csv-video-recorder
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup_task5.ps1
 ```
 
-```bash
-# Linux / macOS
-source .venv/bin/activate
+Установщик создаёт отдельный venv, устанавливает зависимости и Chromium, получает проверенный QWFV, создаёт `.env` только при его отсутствии, запускает Docker и локальную проверку. Ключ DeepSeek для установки и локальных тестов не нужен; платная навигация и импорт компаний автоматически не запускаются.
+
+## Проверить установленный проект
+
+Команды выполняются отдельно из корня клона; активация venv не нужна:
+
+```powershell
+.venv-task5\Scripts\python.exe -m pip check
+.venv-task5\Scripts\python.exe scripts/verify_address_video.py --extension-dir extensions/qwfv-integration-chrome-extension-1.0.0 --video-qa
 ```
 
-На Debian/Ubuntu перед установкой зависимостей нужны `apache2-dev` и `gcc` для сборки mod_wsgi. На Windows/macOS этот пакет пропускается.
+Проверка использует настоящий локальный Chromium, расширение и декодированные кадры WebM, без DeepSeek и записи пользовательских компаний. После исправлений controls базовый набор Task 5 дал **118 passed**, `VIDEO QA: PASSED`; отдельно подтверждены **5 DB tests** и **43 legacy unittest**. Это результаты проверки автора; результат вашей машины показывает завершившийся verifier. Локальные fixtures не заменяют live-приёмку магазина.
 
-```bash
-python -m pip install -r requirements.txt
-python -m playwright install chromium
-python capture_video.py input.csv --zoom-demo --server http://localhost:8000
+## Повторить полный сценарий
+
+[Инструкция для cmd и PowerShell](docs/clean-install.md#первый-live-запуск): собственный ключ в `.env`, host DB settings, импорт CSV, запуск, просмотр и повторный пропуск готовой компании.
+
+После настройки:
+
+```powershell
+.venv-task5\Scripts\python.exe capture_address_video.py --check-config
+.venv-task5\Scripts\python.exe capture_address_video.py --company "Название вашей компании" --limit 1
 ```
 
-Откроется Chromium. Для каждой строки CSV программа запишет видео, загрузит его, дождётся обработки и откроет готовый ролик. Без `--zoom-demo` зум переключается вручную клавишей F5; без `--server` файлы остаются локально в `video/`.
+`--check-config` проверяет окружение, расширение, наличие ключа, схему БД и `/health` без LLM и записи данных. Полный сценарий использует платный DeepSeek для навигации Browser-Use; Impressum вызывается только при неполном адресе.
 
-| Опция | Назначение |
-|---|---|
-| `csv_path` | Входной CSV, по умолчанию `input.csv` |
-| `--zoom-demo` | Автоматически включить и выключить зум во время ввода запроса |
-| `--server URL` | Загрузить запись и открыть результат |
-| `--view-seconds N` | Длительность просмотра, по умолчанию 10 секунд; `0` — до Enter |
+## Проверить ZIP-поставку
 
-Сценарий зависит от доступности DuckDuckGo. Ошибка одной строки не прерывает остальные. Если настроен HTTP-прокси, добавьте `localhost,127.0.0.1` в `NO_PROXY`.
+Архив собирается из явного списка исходников, документации и test fixtures, с SHA256 manifest. `.env`, ключи, профили и локальные runtime-результаты в поставку не входят:
 
-## CSV
-
-UTF-8, разделитель `;`, кавычки `"`; BOM допускается. Заголовки колонок обязательны:
-
-```csv
-URL;Company Name;Language;Country;Postcode;City;Street;HouseNo
-"https://duckduckgo.com/";"Acme Magento Minsk";"ru";"Belarus";"220030";"Minsk";"Nezavisimosti Ave";"4"
+```powershell
+.venv-task5\Scripts\python.exe scripts/package_task5.py build --output output/task5-delivery-20261205.zip
+.venv-task5\Scripts\python.exe scripts/package_task5.py verify output/task5-delivery-20261205.zip --source-root .
 ```
 
-Готовый файл: `video/<Company Name>.webm`. Недопустимые символы имени заменяются; повторная запись той же компании заменяет прежнее видео.
+## Что реализовано
 
-## Компании и Impressum (Task 3)
+- Один persistent headed Chromium для checkout и записи; проверка QWFV после перерисовки полей при выборе страны.
+- Две ветки города, ввод 500–700 мс на букву, выбор точных подсказок мышью, номер дома.
+- Белый курсор, жёлтый ореол и подсветка кликов; технические подписи остаются в журнале.
+- Проверка фактического viewport перед записью, финальных значений, upload и обновления БД.
+- Отдельные результаты блокировок и ошибок; готовое видео сохраняется при повторном запуске.
 
-Все команды выполняйте в папке клонированного репозитория. При первом запуске создайте локальный `.env` из шаблона; существующий `.env` не перезаписывайте:
-
-```bash
-cp .env.example .env
-```
-
-Откройте `.env` в текстовом редакторе, замените `your_deepseek_api_key` своим ключом и сохраните:
-
-```dotenv
-DEEPSEEK_API_KEY=your_deepseek_api_key
-DEEPSEEK_MODEL=deepseek-flash
-```
-
-Запустите сервис:
-
-```bash
-docker compose up -d --build --wait
-```
-
-Откройте http://localhost:8000/upload_companies и загрузите [companies.csv](companies.csv). Затем выполните извлечение (использует платный DeepSeek API):
-
-```bash
-docker compose exec -T web python enrich_companies.py --limit 2
-```
-
-Результат: http://localhost:8000/companies. `status: 0` означает полный адрес. Уже OK-компании пропускаются; повторный импорт сохраняет извлечённые данные. Максимум две API-попытки на компанию. [Проверки Task 3 без платных запросов и локального Python](docs/companies.md#проверка-и-наблюдаемый-результат).
-
-## Проверка
-
-Сквозная проверка зума создаёт тестовое видео, кодирует его в контейнере и проверяет URL, PostgreSQL, разрешение, длительность и копирование без событий:
-
-```bash
-python scripts/verify_zoom.py --restart
-```
-
-Ожидаемый результат: `ALL ZOOM CHECKS PASSED`. Флаг `--restart` дополнительно проверяет сохранность после перезапуска. Проверка прежнего API и Docker-стека:
-
-```bash
-python scripts/verify_docker.py
-```
-
-Тесты сервиса выполняются с отдельной базой `<DB_NAME>_test`:
-
-```bash
-docker compose exec -T web python -m pytest tests -m "not browser" -v
-```
-
-Браузерные тесты запускаются локально с Chromium; для проверки кодирования нужны ffmpeg и ffprobe:
-
-```bash
-python -m pip install -r requirements-dev.txt
-python -m pytest tests/test_zoom_browser.py -v
-```
-
-Пропущенные тесты означают, что соответствующая проверка не выполнена. Сквозные проверки оставляют тестовые записи в локальном сервисе; `verify_docker.py` перезапускает стек.
+В [матрице приёмки](docs/address-video.md#соответствие-и-границы-приёмки) приведены доказательства и противоречия PDF: фактический runtime 3.11+, DeepSeek в разрешённом Browser-Use варианте и content-only расширение без worker. Не-Magento и сайты с Cloudflare/CAPTCHA не считаются успешной демонстрацией.
 
 ## Документация
 
 | Руководство | Содержание |
 |---|---|
-| [Зум и API](docs/zoom.md) | Sidecar, ffmpeg CLI, загрузка, jobs API и настройки |
-| [Компании и Impressum](docs/companies.md) | Импорт CSV, companies API, DeepSeek CLI, бюджет и проверки |
-| [Подробное объяснение лабораторной](docs/LAB_EXPLANATION.md) | Методички, теория, разбор кода, запуск и подготовка к защите |
-| [Агент корзины — Task 4](docs/cart-agent.md) | CDP, DeepSeek, checkout screenshots, настройки и проверки |
+| [Чистая установка](docs/clean-install.md) | Git clone, prerequisites, установщик, ручной путь и первый live-запуск |
+| [Task 5: адресное видео](docs/address-video.md) | Установка, полный запуск, результаты, приёмка, диагностика |
+| [Рекордер и веб-сервис](docs/recorder.md) | Tasks 1–3: прежний сценарий, Docker, CSV и проверки |
+| [Зум и API](docs/zoom.md) | Sidecar, ffmpeg, upload, jobs API |
+| [Компании и Impressum](docs/companies.md) | CSV, PostgreSQL, DeepSeek extraction |
+| [Task 4: агент корзины](docs/cart-agent.md) | Browser-Use, независимая корзина, checkout PNG |
+| [Объяснение лабораторной](docs/LAB_EXPLANATION.md) | Теория, устройство кода и подготовка к защите |
 
-Логи: `docker compose logs -f web`. Остановка с сохранением данных: `docker compose down`.
+Исходники: [capture_address_video.py](capture_address_video.py), [address_entry.py](address_entry.py), [address_video_overlay.py](address_video_overlay.py). Прежние API и рекордер сохранены.
+
+Логи сервера: `docker compose logs -f web`. Остановка с сохранением данных: `docker compose down`.

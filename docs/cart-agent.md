@@ -1,4 +1,4 @@
-[← Объяснение лабораторной](LAB_EXPLANATION.md) · [К README](../README.md)
+[← Компании](companies.md) · [README](../README.md) · [Объяснение →](LAB_EXPLANATION.md)
 
 # Task 4: корзина Magento и screenshot checkout
 

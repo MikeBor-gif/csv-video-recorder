@@ -199,3 +199,110 @@ def save_enrichment(config, snapshot, changes):
     else:
         logger.warning("enrichment snapshot changed; skipping id=%s", snapshot["id"])
     return saved
+
+
+ADDRESS_COLUMNS = ("postcode", "city", "street", "house_no")
+# Match Python str.strip(), including tabs and NBSP, in the SQL missing-only guard.
+BLANK_CHARS = (" \t\n\r\v\f\x1c\x1d\x1e\x1f\x85\u00a0\u1680"
+               "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+               "\u2028\u2029\u202f\u205f\u3000")
+
+
+def check_address_video_storage(config):
+    """Read-only readiness check; never initialize/migrate a user's database."""
+    logger.debug('[task5.config] checking companies/videos schema in read-only transaction')
+    with closing(connect(config)) as db, db:
+        db.set_session(readonly=True)
+        with db.cursor() as cursor:
+            cursor.execute('SET LOCAL statement_timeout = 5000')
+            cursor.execute('SELECT company_name, postcode, city, street, house_no, updated_at FROM companies LIMIT 0')
+            cursor.execute('SELECT company_name, video_url FROM videos LIMIT 0')
+    logger.debug('[task5.config] companies/videos schema ready')
+
+
+def find_address_video(config, company_name):
+    """Return an already published video; an empty legacy URL is not available."""
+    with closing(connect(config)) as db, db, db.cursor() as cursor:
+        cursor.execute("SELECT video_url FROM videos WHERE company_name=%s "
+                       "AND NULLIF(BTRIM(video_url, %s), '') IS NOT NULL", (company_name, BLANK_CHARS))
+        row = cursor.fetchone()
+    return row["video_url"] if row else None
+
+
+def select_for_address_video(config, company_name=None, limit=None):
+    clauses = ["NOT EXISTS (SELECT 1 FROM videos v WHERE v.company_name=c.company_name "
+               "AND NULLIF(BTRIM(v.video_url, %s), '') IS NOT NULL)"]
+    params = [BLANK_CHARS]
+    if company_name is not None:
+        clauses.append("c.company_name=%s")
+        params.append(company_name)
+    statement = "SELECT c.* FROM companies c WHERE " + " AND ".join(clauses) + " ORDER BY c.id"
+    if limit is not None:
+        if not isinstance(limit, int) or limit < 1:
+            raise ValueError("limit must be positive")
+        statement += " LIMIT %s"
+        params.append(limit)
+    with closing(connect(config)) as db, db, db.cursor() as cursor:
+        cursor.execute(statement, params)
+        rows = [dict(row) for row in cursor.fetchall()]
+    logger.info("[FIX:task5] selected=%d company=%s limit=%s", len(rows), company_name, limit)
+    return rows
+
+
+def get_company_snapshot(config, company_id):
+    with closing(connect(config)) as db, db, db.cursor() as cursor:
+        cursor.execute("SELECT * FROM companies WHERE id=%s", (company_id,))
+        row = cursor.fetchone()
+    return dict(row) if row else None
+
+
+def save_missing_address(config, snapshot, extracted_address, enrichment_changes):
+    """One optimistic transaction; never replace a nonempty address component.
+
+    Returns the committed snapshot, or None when a concurrent import changed it.
+    This deliberately does not broaden Task 3's save_enrichment whitelist.
+    """
+    allowed = {"impressum_url", "legal_name", "postal_address", "handelsregister",
+               "vat_number", "phone", "email", "responsible_person", "raw_json"}
+    changes = {k: v for k, v in enrichment_changes.items() if k in allowed}
+    if set(extracted_address) - set(ADDRESS_COLUMNS) - {"country"}:
+        raise ValueError("unsupported address component")
+    setters, values = [], []
+    for column in ADDRESS_COLUMNS:
+        value = extracted_address.get(column)
+        if value is not None and not isinstance(value, str):
+            raise ValueError("address components must be strings")
+        setters.append(sql.SQL("{0}=CASE WHEN NULLIF(BTRIM({0}, %s), '') IS NULL "
+                               "THEN %s ELSE {0} END").format(sql.Identifier(column)))
+        values.extend((BLANK_CHARS, value.strip() or None if value else None))
+    for column, value in changes.items():
+        setters.append(sql.SQL("{}=%s").format(sql.Identifier(column)))
+        values.append(Json(value) if column == "raw_json" else value)
+    # Completeness must be evaluated against the values returned by UPDATE,
+    # not extraction's status (the existing columns may supply its missing parts).
+    setters.append(sql.SQL("updated_at=clock_timestamp()"))
+    statement = sql.SQL("UPDATE companies SET {} WHERE id=%s AND updated_at=%s RETURNING *").format(
+        sql.SQL(", ").join(setters))
+    with closing(connect(config)) as db, db, db.cursor() as cursor:
+        cursor.execute(statement, values + [snapshot["id"], snapshot["updated_at"]])
+        row = cursor.fetchone()
+        if row is None:
+            logger.warning("[FIX:address-merge] snapshot conflict id=%s", snapshot["id"])
+            return None
+        complete = all((row.get(k) or "").strip() for k in ADDRESS_COLUMNS)
+        status = int(CompanyStatus.OK if complete else CompanyStatus.ADDRESS_INCOMPLETE)
+        cursor.execute("UPDATE companies SET status=%s WHERE id=%s RETURNING *", (status, row["id"]))
+        result = dict(cursor.fetchone())
+    logger.info("[FIX:address-merge] saved id=%s complete=%s", snapshot["id"], complete)
+    return result
+
+
+def finish_address_video(config, snapshot):
+    """Mark the successful address workflow without overwriting a concurrent import."""
+    with closing(connect(config)) as db, db, db.cursor() as cursor:
+        cursor.execute("UPDATE companies SET status=%s, updated_at=clock_timestamp() "
+                       "WHERE id=%s AND updated_at=%s RETURNING *",
+                       (int(CompanyStatus.OK), snapshot["id"], snapshot["updated_at"]))
+        row = cursor.fetchone()
+    logger.info("[FIX:task5] company final update id=%s saved=%s", snapshot["id"], row is not None)
+    return dict(row) if row else None

@@ -1,0 +1,99 @@
+{
+  "note": "Real runs on 2026-12-04. video_path is relative to this JSON. localhost video_url refers to the original local service; use bundled WebM files elsewhere. No order was submitted.",
+  "results": [
+    {
+      "company_id": 34,
+      "company_name": "Task5 Rupp employer-20261204-final",
+      "status": "success",
+      "company_status": 0,
+      "phase": "done",
+      "video_url": "http://127.0.0.1:8000/media/Task5_Rupp_employer-20261204-final.webm",
+      "address_source": "DB",
+      "country": "DE",
+      "city_autofilled": false,
+      "city_suggested": true,
+      "street_suggested": true,
+      "error": null,
+      "cleanup_error": null,
+      "extension_id": "lmajopbhlhdkpbjipkgaaacpnaijinhl",
+      "extension_evidence": {
+        "extension_id": "lmajopbhlhdkpbjipkgaaacpnaijinhl",
+        "mode": "isolated_content_script",
+        "manifest_version": "1.0",
+        "worker_url": null,
+        "form_attached": true,
+        "stylesheet": "chrome-extension://lmajopbhlhdkpbjipkgaaacpnaijinhl/css/qAutocomplete.css"
+      },
+      "impressum_api_called": false,
+      "checkout_agent_used": true,
+      "published": true,
+      "recording_viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "entered_street": "Bahnhofstr. 101",
+      "timings": {
+        "total_seconds": 105.297
+      },
+      "video_path": "manual-city.webm",
+      "verification": {
+        "recorded_date": "2026-12-04",
+        "width": 1280,
+        "height": 720,
+        "duration_seconds": 8.08,
+        "bytes": 294435,
+        "sha256": "65880da4c1d0471fd69b1d2f635dc6655915e4ff22132209b4fbdaaf6961f72e",
+        "http_status": 200,
+        "http_bytes_match": true,
+        "repeat_selected": 0
+      }
+    },
+    {
+      "company_id": 35,
+      "company_name": "Task5 Schmuck employer-20261204-final",
+      "status": "success",
+      "company_status": 0,
+      "phase": "done",
+      "video_url": "http://127.0.0.1:8000/media/Task5_Schmuck_employer-20261204-final.webm",
+      "address_source": "DB",
+      "country": "DE",
+      "city_autofilled": true,
+      "city_suggested": false,
+      "street_suggested": true,
+      "error": null,
+      "cleanup_error": null,
+      "extension_id": "lmajopbhlhdkpbjipkgaaacpnaijinhl",
+      "extension_evidence": {
+        "extension_id": "lmajopbhlhdkpbjipkgaaacpnaijinhl",
+        "mode": "isolated_content_script",
+        "manifest_version": "1.0",
+        "worker_url": null,
+        "form_attached": true,
+        "stylesheet": "chrome-extension://lmajopbhlhdkpbjipkgaaacpnaijinhl/css/qAutocomplete.css"
+      },
+      "impressum_api_called": false,
+      "checkout_agent_used": true,
+      "published": true,
+      "recording_viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "entered_street": "August-Bebel-Str. 99",
+      "timings": {
+        "total_seconds": 180.906
+      },
+      "video_path": "autofilled-city.webm",
+      "verification": {
+        "recorded_date": "2026-12-04",
+        "width": 1280,
+        "height": 720,
+        "duration_seconds": 5.96,
+        "bytes": 220957,
+        "sha256": "5ecd82b67bca41fa4cf5ad2c850918a0f1b83f4a3c0b98ac0ca94cb49d5e328e",
+        "http_status": 200,
+        "http_bytes_match": true,
+        "repeat_selected": 0
+      }
+    }
+  ]
+}

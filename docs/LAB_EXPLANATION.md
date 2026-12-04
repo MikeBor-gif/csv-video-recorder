@@ -1,4 +1,4 @@
-[← Компании и Impressum](companies.md) · [К README](../README.md) · [Агент корзины →](cart-agent.md)
+[← Task 4](cart-agent.md) · [README](../README.md)
 
 # Объяснение лабораторной работы: теория, код и запуск
 

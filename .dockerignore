@@ -3,6 +3,7 @@
 .gitattributes
 .venv
 .venv-task4
+.venv-task5
 __pycache__
 **/__pycache__
 *.py[cod]
@@ -19,6 +20,11 @@ magento_results*.json
 magento_agent*.log
 magento_profiles/
 magento_cookies*.json
+extensions/
+qwfv_profiles/
+address_videos/
+address_results*.json
+address_agent*.log
 .claude/
 .ai-factory/
 .ai-factory.json
@@ -30,3 +36,5 @@ docker-compose.yml
 Dockerfile
 scripts/*
 !scripts/verify_companies.py
+!scripts/prepare_address_demo.py
+!scripts/package_task5.py

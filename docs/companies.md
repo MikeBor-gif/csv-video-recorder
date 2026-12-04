@@ -1,4 +1,4 @@
-[← Зум и API](zoom.md) · [К README](../README.md) · [Объяснение лабораторной →](LAB_EXPLANATION.md)
+[← Зум и API](zoom.md) · [README](../README.md) · [Task 4 →](cart-agent.md)
 
 # Компании и Impressum
 
@@ -183,7 +183,7 @@ docker compose exec -T web python -m pytest tests -m "not browser" -q
 
 ### Необязательный запуск проверок на компьютере
 
-Этот путь требует Python 3.9+ и активированного окружения из [README](../README.md#рекордер); на Linux также нужны указанные там build-зависимости mod_wsgi. Сначала установите dev-зависимости:
+Этот путь требует Python 3.9+ и активированного окружения из [README](recorder.md#рекордер); на Linux также нужны указанные там build-зависимости mod_wsgi. Сначала установите dev-зависимости:
 
 ```bash
 python -m pip install -r requirements-dev.txt

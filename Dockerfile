@@ -39,7 +39,8 @@ COPY web_service.py web_service.wsgi video_client.py pytest.ini ./
 COPY apply_zoom.py zoom_events.py qscript.py capture_video.py ./
 COPY company_data.py impressum.py enrich_companies.py companies.csv ./
 COPY magento_cart_agent.py urls.txt ./
-COPY scripts/verify_companies.py ./scripts/
+COPY capture_address_video.py address_entry.py address_video_overlay.py task5_demo_companies.csv ./
+COPY scripts/verify_companies.py scripts/prepare_address_demo.py scripts/package_task5.py ./scripts/
 COPY tests ./tests
 
 # The named volume "uploads" copies this ownership when it is created.

@@ -1,0 +1,5 @@
+# Optional host access for the headed Task 5 CLI. Existing volumes/services are reused.
+services:
+  db:
+    ports:
+      - "127.0.0.1:${QWFV_DB_PORT:-55432}:5432"
