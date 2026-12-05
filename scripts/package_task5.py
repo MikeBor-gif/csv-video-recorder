@@ -16,6 +16,9 @@ MANIFEST = 'TASK5-MANIFEST.json'
 MAX_FILES = 1024
 MAX_FILE_BYTES = 64 * 1024 * 1024
 MAX_TOTAL_BYTES = 256 * 1024 * 1024
+WINDOWS_RESERVED = {'CON', 'PRN', 'AUX', 'NUL'} | {
+    prefix+str(number) for prefix in ('COM', 'LPT') for number in range(1, 10)
+}
 REQUIRED_FILES = (
     '.dockerignore', '.env.example', '.gitattributes', '.gitignore', 'Dockerfile',
     'README.md', 'LAB_EXPLANATION.md', 'docker-compose.yml', 'docker-compose.qwfv.yml',
@@ -47,7 +50,18 @@ def _safe_name(name):
             or ':' in name or name.startswith('/') or name.endswith('/')
             or any(part in ('', '.', '..') for part in name.split('/'))):
         raise DeliveryError('unsafe archive member name')
-    return PurePosixPath(name)
+    path = PurePosixPath(name)
+    for part in path.parts:
+        if (part.endswith((' ', '.')) or any(ord(character) < 32 for character in part)
+                or any(character in '<>"|?*' for character in part)
+                or part.split('.', 1)[0].rstrip(' ').upper() in WINDOWS_RESERVED):
+            raise DeliveryError('unsafe Windows archive member name')
+    return path
+
+
+def _reject_case_aliases(names):
+    if len(names) != len({name.casefold() for name in names}):
+        raise DeliveryError('case-insensitive duplicate delivery paths')
 
 
 def _allowed_name(name):
@@ -68,6 +82,7 @@ def delivery_paths(source_root):
     names.update(p.relative_to(root).as_posix() for p in (root/'tests').rglob('*.py')
                  if '__pycache__' not in p.parts)
     names.update(p.relative_to(root).as_posix() for p in (root/'tests/fixtures').rglob('*.html'))
+    _reject_case_aliases(names)
     for name in sorted(names):
         if not _allowed_name(name):
             raise DeliveryError('unsafe source inventory: '+name)
@@ -163,6 +178,7 @@ def verify_archive(archive_path, source_root=None):
                 _safe_name(info.filename)
                 if info.file_size > MAX_FILE_BYTES or stat.S_ISLNK(info.external_attr >> 16):
                     raise DeliveryError('unsafe archive member type or size')
+            _reject_case_aliases(names)
             if MANIFEST not in names:
                 raise DeliveryError('missing delivery manifest')
             manifest = json.loads(archive.read(MANIFEST))

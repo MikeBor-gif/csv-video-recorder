@@ -1,6 +1,8 @@
 """Release contents must reproduce source fixes without local runtime files."""
 import zipfile
 import stat
+import hashlib
+import json
 
 import pytest
 
@@ -137,3 +139,45 @@ def test_delivery_rejects_archive_symlinks(source, tmp_path):
         zipped.writestr(info, b'../../private.py')
     with pytest.raises(delivery.DeliveryError, match='unsafe'):
         delivery.verify_archive(archive)
+
+
+@pytest.mark.parametrize('name', [
+    'tests/CON.py', 'tests/prn.py', 'tests/AUX.py', 'tests/NUL.py',
+    'tests/COM1.py', 'tests/com9.py', 'tests/LPT1.py', 'tests/lpt9.py',
+    'tests/CON.extra.py', 'tests/folder./case.py', 'tests/folder /case.py',
+    'tests/less<name.py', 'tests/greater>name.py', 'tests/colon:name.py',
+    'tests/quote"name.py', 'tests/pipe|name.py', 'tests/question?.py',
+    'tests/star*.py', 'tests/control\x01name.py',
+    'tests/__INIT__.py', 'task5-manifest.json',
+])
+def test_delivery_rejects_self_consistent_windows_incompatible_archive(source, tmp_path, name):
+    original, altered = tmp_path/'original.zip', tmp_path/'altered.zip'
+    delivery.build_archive(source, original)
+    with zipfile.ZipFile(original) as archive:
+        content = {member: archive.read(member) for member in archive.namelist()}
+    payload = b'new member\n'
+    manifest = json.loads(content[delivery.MANIFEST])
+    manifest['files'][name] = dict(sha256=hashlib.sha256(payload).hexdigest(), size=len(payload))
+    content[delivery.MANIFEST] = json.dumps(manifest).encode('utf-8')
+    content[name] = payload
+    with zipfile.ZipFile(altered, 'w') as archive:
+        for member, payload in content.items():
+            archive.writestr(member, payload)
+    with pytest.raises(delivery.DeliveryError, match='unsafe|duplicate'):
+        delivery.verify_archive(altered)
+
+
+def test_delivery_rejects_case_colliding_source_inventory(source, tmp_path, monkeypatch):
+    original = delivery.Path.rglob
+
+    def inventory(path, pattern):
+        matches = list(original(path, pattern))
+        if path == source/'tests' and pattern == '*.py':
+            # A case-sensitive source filesystem can contain this pair even
+            # though the employer's Windows checkout cannot preserve both.
+            matches.append(source/'tests/__INIT__.py')
+        return iter(matches)
+
+    monkeypatch.setattr(delivery.Path, 'rglob', inventory)
+    with pytest.raises(delivery.DeliveryError, match='duplicate'):
+        delivery.build_archive(source, tmp_path/'release.zip')
