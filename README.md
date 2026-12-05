@@ -38,7 +38,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup_task5.ps1
 .venv-task5\Scripts\python.exe scripts/verify_address_video.py --extension-dir extensions/qwfv-integration-chrome-extension-1.0.0 --video-qa
 ```
 
-Проверка использует настоящий локальный Chromium, расширение и декодированные кадры WebM, без DeepSeek и записи пользовательских компаний. После исправлений controls базовый набор Task 5 дал **118 passed**, `VIDEO QA: PASSED`; отдельно подтверждены **5 DB tests** и **43 legacy unittest**. Это результаты проверки автора; результат вашей машины показывает завершившийся verifier. Локальные fixtures не заменяют live-приёмку магазина.
+Проверка чистого Git-клона **5 декабря 2026** дала **154 passed**, `VIDEO QA: PASSED`: 118 проверок адресного сценария и 36 проверок поставки. Использованы новые venv, загрузка Chromium/QWFV и отдельная БД. Серверный набор в Docker: **405 passed** (89 browser cases проверяются отдельно). Из этого же клона повторены обе реальные демо-записи, upload и повторный skip. [Подробности проверки и границы](docs/clean-install.md#проверенная-поставка-5-декабря-2026). Локальный verifier не вызывает DeepSeek и не изменяет пользовательские компании.
 
 ## Повторить полный сценарий
 
