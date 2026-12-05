@@ -22,7 +22,7 @@
 Нужны Git, Python **3.12**, запущенный Docker Desktop с Linux containers и видимый рабочий стол. Для проверки кадров нужны ffmpeg и ffprobe в PATH. [Пошаговая установка, ручной вариант и диагностика](docs/clean-install.md).
 
 ```powershell
-git clone --branch delivery/task5-20261205 https://github.com/MikeBor-gif/csv-video-recorder.git
+git clone https://github.com/MikeBor-gif/csv-video-recorder.git
 cd csv-video-recorder
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup_task5.ps1
 ```
@@ -41,6 +41,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup_task5.ps1
 Проверка чистого Git-клона **5 декабря 2026** дала **154 passed**, `VIDEO QA: PASSED`: 118 проверок адресного сценария и 36 проверок поставки. Использованы новые venv, загрузка Chromium/QWFV и отдельная БД. Серверный набор в Docker: **405 passed** (89 browser cases проверяются отдельно). Из этого же клона повторены обе реальные демо-записи, upload и повторный skip. [Подробности проверки и границы](docs/clean-install.md#проверенная-поставка-5-декабря-2026). Локальный verifier не вызывает DeepSeek и не изменяет пользовательские компании.
 
 ## Повторить полный сценарий
+
+Финальная проверка **6 декабря 2026**: распакованный ZIP — **154 passed** с `VIDEO QA: PASSED`, восстановленный Impressum fixture — **12 passed**; серверный набор на Docker-образе после `build --no-cache` — **405 passed**, 89 browser tests deselected. Исходники Task 5 доступны в `main`; ветка `delivery/task5-20261205` сохранена для поставки.
 
 [Инструкция для cmd и PowerShell](docs/clean-install.md#первый-live-запуск): собственный ключ в `.env`, host DB settings, импорт CSV, запуск, просмотр и повторный пропуск готовой компании.
 
